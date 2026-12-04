@@ -98,7 +98,7 @@ Look up each reference point from a public source (for example OpenStreetMap) an
 
 ## Out of scope for T4
 
-Connecting data to the page (`load-data.ts`, T5), displaying the validation report (T10), `sources.json` (T13).
+Connecting data to the page (`load-data.ts`, T5), displaying the validation report (T10), `sources.json` (T14).
 
 ## Planned commits
 

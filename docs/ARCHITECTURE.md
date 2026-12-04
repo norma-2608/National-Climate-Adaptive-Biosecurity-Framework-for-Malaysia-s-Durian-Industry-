@@ -1,6 +1,6 @@
 # Architecture: Durian Biosecurity Dashboard
 
-**Status:** v0.4, aligned with the ticket list (coverage table in §16); ready for T1
+**Status:** v0.5, sign-in added (§4.6, scope-change-002); aligned with the ticket list (coverage table in §16)
 **Repository:** `durian-biosecurity-dashboard` (GitHub, deployed with Vercel)
 **Scope:** Capstone MVP, as defined in `brief.md`
 **Companion docs:** `brief.md` (scope and requirements, source of truth), `build-playbook.md` (how we build, ticket order), `tickets/` (one file per ticket), `docs/methodology.md` (risk method, written in T12)
@@ -17,12 +17,12 @@ It covers the MVP only. Future capabilities (live agency data, early warning, Ag
 
 ## 2. Architectural principles
 
-1. **One page, few parts.** A single Next.js dashboard page (plus the Data Map page, §4.4), no database, no server routes that accept input, no secrets. Every extra part is another place to fail (playbook §4).
+1. **One page, few parts.** A single Next.js dashboard page (plus the Data Map page, §4.4, and a sign-in page, §4.6). No database for dashboard data; Neon holds accounts only. The only server route is the sign-in handler supplied by the Neon SDK, and the only secrets are its environment variables. Every extra part is another place to fail (playbook §4).
 2. **One source of risk truth.** Only `src/lib/risk-engine.ts` computes scores and classifications. Only `src/lib/risk-config.ts` holds weights and thresholds. Components display what the engine returns. They never calculate risk.
 3. **Data honesty is built into the data model.** Every dataset carries its source, observation period and a `simulated` flag. A missing value is `null`, never `0`, and a missing or invalid required input produces **Unassessed**, never a score.
 4. **Explainable by design.** Every score comes with its factor contributions, so the interface can always show why an area got its rating.
 5. **Boring, stable stack.** TypeScript (strict), Next.js App Router, Tailwind, Recharts, Leaflet, Vitest, Vercel, exactly as in brief §10.
-6. **The app works after every ticket.** The architecture is layered so that each ticket (T1–T15) adds one piece without breaking the others. §16 lists which ticket builds each file.
+6. **The app works after every ticket.** The architecture is layered so that each ticket (T1–T16) adds one piece without breaking the others. §16 lists which ticket builds each file.
 
 ## 3. System context
 
@@ -35,23 +35,27 @@ It covers the MVP only. Future capabilities (live agency data, early warning, Ag
              ▼
 ┌──────────────────────────────────────────────┐
 │  Vercel (Next.js, region sin1)               │
+│  · Sign-in check on every request (T13)      │
 │  · Pre-rendered dashboard page               │
 │  · Static JSON datasets bundled at build     │
-│  · No database, no API routes, no secrets    │
-└────────────┬─────────────────────────────────┘
-             │ map tile requests (browser → tile server)
-             ▼
-┌──────────────────────────────────────────────┐
-│  OpenStreetMap tile server                   │
-│  (no key; attribution shown on the map)      │
-└──────────────────────────────────────────────┘
+│  · One server route: Neon sign-in handler    │
+│  · Secrets only in Vercel env variables      │
+└───────┬───────────────────────┬──────────────┘
+        │ sign-in, sessions     │ map tile requests (browser → tile server)
+        ▼                       ▼
+┌────────────────────────┐ ┌──────────────────────────────────┐
+│  Neon (Singapore)      │ │  OpenStreetMap tile server       │
+│  Managed sign-in +     │ │  (no key; attribution on map)    │
+│  Postgres: accounts    │ └──────────────────────────────────┘
+│  and sessions only     │
+└────────────────────────┘
 
 GitHub (main + feature branches) ── push ──► Vercel
    · Pull request → preview deployment
    · Merge to main → production deployment
 ```
 
-**External dependencies at runtime:** one, the map tile server. If it is unavailable, the map shows an error state and every other panel still works, because the risk data does not depend on the map.
+**External dependencies at runtime:** two. The map tile server: if it is unavailable, the map shows an error state and every other panel still works, because the risk data does not depend on the map. Neon (from T13): if it is unavailable, nobody can sign in, and the sign-in page says so in plain words. Neon never holds or serves dashboard data.
 
 ## 4. Runtime architecture
 
@@ -111,20 +115,37 @@ Leaflet needs `window`, so `risk-map.tsx` is loaded with `next/dynamic(..., { ss
 
 ### 4.4 Second page: Data Map (`/data-map`)
 
-Added on 3 Dec 2026 (§15). Built only after the core dashboard (T1–T12) passes.
+Added on 3 Dec 2026 (§15). Built only after the core dashboard and sign-in (T1–T13) pass.
 
 - **Purpose:** a directory of official information sources for growers, officers and researchers. For each topic it shows the agency holding the information, its public platform, access type and a suggested next step.
 - **Shape:** the same pattern as the dashboard. `src/app/data-map/page.tsx` (Server Component) loads and validates `sources.json` at build time and passes it to one client component, `data-map.tsx`, which holds two pieces of state: the selected category and the search text. Search and filtering run in the browser; there is no search service or API. Filtering by agency or access type is not in the MVP (brief §18).
-- **Shared header:** `site-header.tsx` is a **server component** that takes an `active` prop (`"dashboard" | "data-map"`) from each page. It renders the forest-green "DURIAN BIOSECURITY" title band and the tabs, using Next.js `<Link>` and `aria-current="page"` on the active tab. It is built in T1 with one tab (Risk Dashboard); T13 adds the Data Map tab. Passing `active` as a prop avoids a second client boundary.
+- **Shared header:** `site-header.tsx` is a **server component** that takes an `active` prop (`"dashboard" | "data-map"`) from each page. It renders the forest-green "DURIAN BIOSECURITY" title band and the tabs, using Next.js `<Link>` and `aria-current="page"` on the active tab. It is built in T1 with one tab (Risk Dashboard); T13 adds the signed-in user and Sign out; T14 adds the Data Map tab. Passing `active` as a prop avoids a second client boundary.
 - **Demonstration banner:** the Data Map lists real agency information, so the banner is not shown there unless a simulated dataset is used on that page.
 - **Verification rule:** an entry's contact and deep link are displayed only when its `lastVerified` date is set. Unverified entries show "To verify" and a "Pending" badge, never a guessed number or URL.
 - **Not a reporting portal:** "Report a pest or disease" links to the official DOA channel. The app never accepts submissions (brief §15).
 
-### 4.5 Optional scenario control (T15): not designed yet
+### 4.5 Optional scenario control (T16): not designed yet
 
 Brief §5 allows an optional scenario control that must not overwrite baseline observations. It does not fit the current design as it stands: scores are computed once at build time (AD-2), and components may not import the risk engine (§7). A scenario control would need to recompute scores in the browser.
 
-**Rule:** T15 is blocked until a design decision is recorded here and in §15. The likely option is a single, clearly labelled client-side call to the same `assessRisk` function on a copy of one area's factors, displayed beside (never instead of) the baseline. That would be a deliberate, documented exception to the dependency rule. If time runs short, T15 moves to the roadmap.
+**Rule:** T16 is blocked until a design decision is recorded here and in §15. The likely option is a single, clearly labelled client-side call to the same `assessRisk` function on a copy of one area's factors, displayed beside (never instead of) the baseline. That would be a deliberate, documented exception to the dependency rule. If time runs short, T16 moves to the roadmap.
+
+### 4.6 Access control: sign-in (T13)
+
+Added on 4 Dec 2026 (scope-change-002). Built after the core dashboard (T1–T12) passes. Option A only: gate access, nothing more.
+
+- **Provider:** Neon's managed sign-in service (Managed Better Auth). It stores users and sessions in a Neon Postgres database in a region close to Malaysia. Package names are confirmed against Neon's documentation at T13.
+- **Neon holds accounts only.** All dashboard and Data Map data stay as static JSON (AD-1). The risk engine, validation and their tests do not change.
+- **Request-level check.** A Next.js request check (`middleware.ts`, or `proxy.ts` on newer Next.js versions) runs before any page is served. A signed-out visitor is sent to `/sign-in`. Which paths are public is decided by one pure function, `isPublicPath`, in `src/lib/auth-paths.ts`, so it can be unit-tested. Public paths: `/sign-in`, the sign-in handler under `/api/auth/`, static assets and the 404 page.
+- **Pages stay pre-rendered.** The check runs before the page; the page itself is still built once with the scores computed at build time (AD-2 unchanged).
+- **One server route.** `src/app/api/auth/[...path]/route.ts` re-exports the Neon SDK's handler. We write no other server route and no route that accepts our own form data.
+- **Server helper.** `src/lib/auth.ts` creates the Neon sign-in instance from environment variables. It is server-only and never imported by a client component.
+- **Invite-only.** Self-registration is turned off in the Neon console. The sign-in page has no "Create account" link. Accounts are created by the project owner.
+- **Header.** `site-header.tsx` shows the signed-in user's name and a Sign out control (`user-menu.tsx`, a small client component, because signing out is a browser action).
+- **Secrets.** `NEON_AUTH_BASE_URL` and `NEON_AUTH_COOKIE_SECRET` (names confirmed at T13) live only in Vercel and in an untracked `.env.local`. `.env.example` lists the names with no values. Nothing secret is prefixed `NEXT_PUBLIC_`.
+- **Previews.** Vercel previews use a separate Neon branch with test accounts, never the production accounts.
+- **Privacy.** Only email address and name. The sign-in page carries a short privacy note: what is stored, why, and that this is a demonstration.
+- **Not in the MVP:** roles, per-user data, audit logs (§14).
 
 ## 5. Data pipeline
 
@@ -150,7 +171,7 @@ Dashboard (client) → every panel
 | `disease.json` | *Phytophthora* observations: date, incidence, severity per area | Simulated |
 | `farms.json` | Aggregated district-level drainage and vulnerability indicators | Simulated |
 | `risk-factors.json` | Normalised 0–100 risk factors per area and assessment period | Simulated (see §6.3) |
-| `sources.json` | Data Map directory: topic, category, agency, division, platform, access, next step, contact, `lastVerified` | Real agency information, each entry verified by hand from official websites (T14) |
+| `sources.json` | Data Map directory: topic, category, agency, division, platform, access, next step, contact, `lastVerified` | Real agency information, each entry verified by hand from official websites (T15) |
 
 Every file has the same top-level shape, so metadata cannot be forgotten:
 
@@ -277,17 +298,24 @@ durian-biosecurity-dashboard/
 ├── vitest.config.ts
 ├── eslint.config.mjs
 ├── vercel.json                  # regions: ["sin1"]
+├── .env.example                 # Names of sign-in variables, no values (T13)
 ├── src/
 │   ├── app/
 │   │   ├── layout.tsx           # Fonts, metadata, <html lang="en">
 │   │   ├── page.tsx             # Server: header, banner, load → validate → assess
 │   │   ├── data-map/
 │   │   │   └── page.tsx         # Server: load + validate sources.json
+│   │   ├── sign-in/
+│   │   │   └── page.tsx         # Sign-in form + privacy note (T13)
+│   │   ├── api/auth/[...path]/
+│   │   │   └── route.ts         # Re-exports the Neon sign-in handler (T13)
 │   │   ├── not-found.tsx        # Friendly 404
 │   │   ├── error.tsx            # Friendly error, no stack trace
 │   │   └── globals.css          # Tailwind + risk colour tokens
+│   ├── middleware.ts            # Request check: signed out → /sign-in (T13)
 │   ├── components/
-│   │   ├── site-header.tsx      # Server: title band + tabs, `active` prop
+│   │   ├── site-header.tsx      # Server: title band + tabs, `active` prop, signed-in user
+│   │   ├── user-menu.tsx        # Client: user name + Sign out (T13)
 │   │   ├── dashboard.tsx        # Client boundary, selection state
 │   │   ├── data-map.tsx         # Client: category + search state, results table
 │   │   ├── demo-data-banner.tsx
@@ -313,6 +341,8 @@ durian-biosecurity-dashboard/
 │   │   ├── risk-engine.ts       # Pure scoring function
 │   │   ├── data-validation.ts   # Parse + validate datasets
 │   │   ├── load-data.ts         # Import JSON → validate → AreaAssessment[]
+│   │   ├── auth.ts              # Server-only Neon sign-in instance (T13)
+│   │   ├── auth-paths.ts        # isPublicPath: pure, tested (T13)
 │   │   └── format.ts            # 1 d.p. scores, units, dates
 │   └── types/
 │       └── index.ts             # All shared types
@@ -320,12 +350,13 @@ durian-biosecurity-dashboard/
 ├── tests/
 │   ├── risk-config.test.ts      # Weights sum to 1.0, thresholds ordered
 │   ├── risk-engine.test.ts      # Boundaries, missing, invalid
-│   └── data-validation.test.ts  # Bad rows rejected, nulls preserved
+│   ├── data-validation.test.ts  # Bad rows rejected, nulls preserved
+│   └── auth-paths.test.ts       # Only public paths skip sign-in (T13)
 └── docs/
     └── methodology.md
 ```
 
-Compared with the indicative structure in brief §11, this adds `risk-factors.json`, `load-data.ts`, `format.ts`, `risk-badge.tsx`, `site-header.tsx`, the selected-area and methodology panels, and `not-found.tsx` and `error.tsx`. Each one meets a requirement already in the brief. None adds new scope.
+Compared with the indicative structure in brief §11, this adds `risk-factors.json`, `load-data.ts`, `format.ts`, `risk-badge.tsx`, `site-header.tsx`, the selected-area and methodology panels, and `not-found.tsx` and `error.tsx`. Each one meets a requirement already in the brief. None adds new scope. The sign-in files (`middleware.ts`, `sign-in/page.tsx`, `api/auth/[...path]/route.ts`, `auth.ts`, `auth-paths.ts`, `user-menu.tsx`, `.env.example`) come from brief §19.
 
 ### Dependency direction
 
@@ -333,8 +364,8 @@ Compared with the indicative structure in brief §11, this adds `risk-factors.js
 types  ◄──  lib (config, engine, validation, load)  ◄──  app/page.tsx  ──►  components
 ```
 
-- `lib/` never imports React or components.
-- Components import types and `format.ts` only. They never import `risk-engine.ts` or `risk-config.ts` directly. The exception is `methodology-panel.tsx`, which reads `risk-config.ts` to **display** the weights, so the methodology shown on screen is always the one actually in use. (A second exception for T15 would need a decision; see §4.5.)
+- `lib/` never imports React or components. `lib/auth.ts` is the only file that imports the Neon SDK on the server, and no client component imports it.
+- Components import types and `format.ts` only. They never import `risk-engine.ts` or `risk-config.ts` directly. The exception is `methodology-panel.tsx`, which reads `risk-config.ts` to **display** the weights, so the methodology shown on screen is always the one actually in use. (A second exception for T16 would need a decision; see §4.5.)
 
 ## 8. User interface structure
 
@@ -342,7 +373,7 @@ Desktop-first single page (brief §9). On mobile, columns stack in the same orde
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ DURIAN BIOSECURITY   [Risk Dashboard] [Data Map]  (green band)│
+│ DURIAN BIOSECURITY  [Risk Dashboard] [Data Map]  Name · Sign out│
 ├──────────────────────────────────────────────────────────────┤
 │ ⚠ Capstone MVP — Demonstration Data (not official DOA/MET)    │
 ├──────────────────────────────────────────────────────────────┤
@@ -376,7 +407,8 @@ Desktop-first single page (brief §9). On mobile, columns stack in the same orde
 | Consistency | One engine run, one `areas` array, one selection state |
 | Explainability | Contributions returned by the engine and shown in `FactorBreakdown` |
 | Errors | `error.tsx` and `not-found.tsx` show plain-language messages; detail goes to the console only; no empty `catch {}` |
-| Security | No secrets, no API routes, no user input reaching a server, no personal data, production source maps off, `.gitignore` before the first commit |
+| Security | Secrets only in Vercel and an untracked `.env.local`; the only server route is the Neon SDK handler; no form data of ours reaches a server; personal data limited to invited users' email and name; no grower data; production source maps off; `.gitignore` before the first commit |
+| Access | Every page behind sign-in from T13 (§4.6); invite-only; previews use a separate Neon branch |
 | Performance | Static pre-render; Leaflet and Recharts loaded on the client only; datasets are small |
 | Licensing | OSM attribution visible on the map; GeoJSON used only with a recorded licence |
 
@@ -387,7 +419,8 @@ Desktop-first single page (brief §9). On mobile, columns stack in the same orde
 | `risk-config` | Vitest | Weights sum to 1.0 (within floating-point tolerance); thresholds are ordered; every factor has a weight; every class has an action |
 | `risk-engine` | Vitest | All factors 0 → score 0, Low; all 100 → 100, High; 39.99 → Low; 40 → Moderate; 69.99 → Moderate; 70 → High; one `null` → Unassessed (missing); −1, 101, `NaN`, `Infinity` → Unassessed (invalid); classification uses the unrounded score |
 | `data-validation` | Vitest | Unknown location ID is fatal; missing `meta` is fatal; wrong type rejected as a row; `""` rejected; `null` kept as `null` |
-| Whole app | Manual smoke test (playbook §9) on every Vercel preview | All 5 areas selectable and consistent; Unassessed area visible; no console errors; 404 works |
+| `auth-paths` | Vitest | `/sign-in` and `/api/auth/*` are public; `/`, `/data-map` and any unknown page are not |
+| Whole app | Manual smoke test (playbook §9) on every Vercel preview | All 5 areas selectable and consistent; Unassessed area visible; no console errors; 404 works; from T13: signed-out visit goes to sign-in, test account signs in and out, no sign-up possible |
 
 Component tests are left out of the MVP on purpose. The logic that matters is in pure functions, and the smoke test covers the interface.
 
@@ -401,7 +434,7 @@ Component tests are left out of the MVP on purpose. The logic that matters is in
 | `npm run lint` | ESLint (Next.js rules) |
 | `npm run build` | Production build, which also type-checks and runs data validation |
 
-**Pipeline:** feature branch → pull request → Vercel preview → smoke test and review by a different model → merge to `main` → production deploy. Vercel uses the Next.js framework preset, function region `sin1` (Singapore, closest to Malaysian users), and no environment variables.
+**Pipeline:** feature branch → pull request → Vercel preview → smoke test and review by a different model → merge to `main` → production deploy. Vercel uses the Next.js framework preset and function region `sin1` (Singapore, closest to Malaysian users). Until T13 there are no environment variables. From T13 the sign-in variables are set in Vercel for production and for previews (previews point at a separate Neon branch).
 
 **Failing the build on bad data:** a fatal validation failure (§5.2) throws during the build, so a broken dataset never reaches production unnoticed. Row-level failures are reported in the UI instead, so the demo can still show how validation works.
 
@@ -418,8 +451,9 @@ Use current stable versions at T1 and commit the lockfile. Exact versions will b
 | `leaflet`, `react-leaflet`, `@types/leaflet` | Map | `react-leaflet`'s major version must match the React major version |
 | `vitest` | Unit tests | Node environment is enough for pure functions |
 | `eslint`, `eslint-config-next` | Linting | |
+| Neon sign-in SDK | Sign-in (T13) | Package name confirmed against Neon's docs at T13 |
 
-No other runtime dependency without approval (house rules). Validation is hand-written TypeScript; no schema library. shadcn/ui is optional and is added only if a specific component would otherwise need to be hand-built.
+No other runtime dependency without approval (house rules). No ORM: we write no database queries of our own. Validation is hand-written TypeScript; no schema library. shadcn/ui is optional and is added only if a specific component would otherwise need to be hand-built.
 
 ## 13. Architecture decisions
 
@@ -436,8 +470,10 @@ No other runtime dependency without approval (house rules). Validation is hand-w
 | AD-9 | Dedicated `durian-biosecurity-dashboard` repo | Short, clean Vercel URL; matches the brief; the framework repo keeps the capstone documents | Building in the framework repo: very long URL, code mixed with documents |
 | AD-10 | Official district names, with the industry name in brackets | Records match government boundaries; the familiar name stays visible | Using town names as districts: administratively wrong |
 | AD-11 | Data Map as a separate page, built after the core | Shows the fragmented-information problem being solved and gives growers a way in, without crowding the decision dashboard | Restyling the whole dashboard as a directory: weakens the map, register and charts |
-| AD-12 | `site-header.tsx` is a server component with an `active` prop, built in T1 | Shared header from the start; no restyle at T13; no extra client boundary | `usePathname` in a client header: a second client boundary for one attribute |
+| AD-12 | `site-header.tsx` is a server component with an `active` prop, built in T1 | Shared header from the start; no restyle when the Data Map tab is added (T14); no extra client boundary | `usePathname` in a client header: a second client boundary for one attribute |
 | AD-13 | Unknown location IDs are fatal; bad values are row-level | Mismatched IDs mean the datasets are out of step; bad values are data quality and the demo should show them | Treating every failure as row-level: hides configuration errors |
+| AD-14 | Neon's managed sign-in service, holding accounts and sessions only | Owner's choice; managed, so no password handling of our own; dashboard data stays static, so the risk engine is untouched | Neon Postgres for all data: rewrites the data pipeline for no MVP benefit. Hand-built auth: security risk |
+| AD-15 | Access gated by a request check with invite-only accounts; pages stay pre-rendered; built after T12 | Smallest change that demonstrates access control; MVP complete before sign-in is added | Roles or per-user data (options B–D): roadmap. Sign-in from T1: slows every preview |
 
 ## 14. Future extension points (not built in the MVP)
 
@@ -451,6 +487,8 @@ These show where the roadmap in brief §16 would attach. None is implemented in 
 | District boundary polygons | `public/geojson/` plus a boundary layer in `risk-map.tsx`, from a licence-verified source |
 | More diseases or districts | More records and a `disease` key on factors and config; no structural change |
 | Data Map filters by agency or access type | Two more state values in `data-map.tsx`; no structural change |
+| Roles (DOA officer, grower, researcher) | A role field on the account and a role check in `auth-paths.ts` and the pages; needs authorised data first |
+| Per-user data and audit log | Our own tables in the same Neon database, with an ORM and migrations; a new architecture review |
 | Early warning, Agentic AI, notifications | Would need a backend, scheduling and authentication: a new architecture review, not an add-on |
 
 ## 15. Decisions log
@@ -470,6 +508,8 @@ These show where the roadmap in brief §16 would attach. None is implemented in 
 | 3 Dec 2026 | **T15 scenario control blocked** until a design decision is recorded | §4.5 |
 | 3 Dec 2026 | **Validation failures split into fatal and row-level**; validation report displayed in the methodology panel (T10) | §5.2, §11, AD-13 |
 | 3 Dec 2026 | **The engine never rounds**; display to 1 d.p. is done by `format.ts` | §6.2 |
+| 4 Dec 2026 | **Sign-in added (option A, gate access).** Neon's managed sign-in service; Neon holds accounts only; invite-only; every page behind sign-in | §4.6, AD-14, AD-15; scope-change-002-authentication.md |
+| 4 Dec 2026 | **Tickets renumbered.** T13 is sign-in; the Data Map moves to T14, verifying its entries to T15, the scenario control to T16. Earlier log entries keep their original numbers | §16; playbook §5 |
 
 New decisions are added here with a date, so the history of the design stays visible to reviewers.
 
@@ -484,10 +524,11 @@ Every file in §7 has exactly one ticket that **builds** it. Later tickets may *
 | `.gitignore` | T1 | | ☐ |
 | `brief.md`, `ARCHITECTURE.md`, `CLAUDE.md`, `docs/build-playbook.md` | T1 | kept in step with the project docs | ☐ |
 | `README.md` | T1 | T12 (limitations, deploy) | ☐ |
-| `package.json`, `package-lock.json` | T1 | T7 (Leaflet), T9 (Recharts) | ☐ |
+| `package.json`, `package-lock.json` | T1 | T7 (Leaflet), T9 (Recharts), T13 (Neon sign-in SDK) | ☐ |
 | `tsconfig.json`, `next.config.ts`, `eslint.config.mjs` | T1 | | ☐ |
 | `vitest.config.ts` | T1 | | ☐ |
 | `vercel.json` | T1 | | ☐ |
+| `.env.example` | T13 | | ☐ |
 | `docs/methodology.md` | T12 | | ☐ |
 
 ### `src/app`
@@ -498,13 +539,17 @@ Every file in §7 has exactly one ticket that **builds** it. Later tickets may *
 | `page.tsx` | T1 (shell) | T5 (data pipeline, `<Dashboard>`) | ☐ |
 | `not-found.tsx`, `error.tsx` | T1 | | ☐ |
 | `globals.css` | T1 | T5 (risk colour tokens) | ☐ |
-| `data-map/page.tsx` | T13 | | ☐ |
+| `data-map/page.tsx` | T14 | | ☐ |
+| `sign-in/page.tsx` | T13 | | ☐ |
+| `api/auth/[...path]/route.ts` | T13 | | ☐ |
+| `src/middleware.ts` | T13 | | ☐ |
 
 ### `src/components`
 
 | File | Built in | Extended in | Done |
 | --- | --- | --- | --- |
-| `site-header.tsx` | T1 (one tab) | T13 (Data Map tab) | ☐ |
+| `site-header.tsx` | T1 (one tab) | T13 (user + Sign out), T14 (Data Map tab) | ☐ |
+| `user-menu.tsx` | T13 | | ☐ |
 | `demo-data-banner.tsx` | T1 | T5 (shown only if a dataset is simulated) | ☐ |
 | `dashboard.tsx` | T5 | each panel ticket adds its panel | ☐ |
 | `location-filter.tsx` | T5 | | ☐ |
@@ -517,25 +562,27 @@ Every file in §7 has exactly one ticket that **builds** it. Later tickets may *
 | `climate-chart.tsx` | T9 | | ☐ |
 | `recommendations.tsx` | T10 | | ☐ |
 | `methodology-panel.tsx` | T10 | | ☐ |
-| `data-map.tsx` | T13 | | ☐ |
+| `data-map.tsx` | T14 | | ☐ |
 
 ### `src/lib` and `src/types`
 
 | File | Built in | Extended in | Done |
 | --- | --- | --- | --- |
-| `types/index.ts` | T2 (risk types) | T4 (dataset types), T13 (source types) | ☐ |
+| `types/index.ts` | T2 (risk types) | T4 (dataset types), T14 (source types) | ☐ |
 | `risk-config.ts` | T2 | | ☐ |
 | `risk-engine.ts` | T3 | | ☐ |
-| `data-validation.ts` | T4 | T13 (`sources.json`) | ☐ |
+| `data-validation.ts` | T4 | T14 (`sources.json`) | ☐ |
 | `load-data.ts` | T5 | | ☐ |
 | `format.ts` | T5 | | ☐ |
+| `auth.ts` | T13 | | ☐ |
+| `auth-paths.ts` | T13 | | ☐ |
 
 ### `src/data`
 
 | File | Built in | Extended in | Done |
 | --- | --- | --- | --- |
 | `locations.json`, `climate.json`, `disease.json`, `farms.json`, `risk-factors.json` | T4 | | ☐ |
-| `sources.json` | T13 (entries marked "To verify") | T14 (verified entries) | ☐ |
+| `sources.json` | T14 (entries marked "To verify") | T15 (verified entries) | ☐ |
 
 ### `tests`
 
@@ -544,11 +591,13 @@ Every file in §7 has exactly one ticket that **builds** it. Later tickets may *
 | `setup.test.ts` (runner check) | T1 | removed in T2 | ☐ |
 | `risk-config.test.ts` | T2 | | ☐ |
 | `risk-engine.test.ts` | T3 | | ☐ |
-| `data-validation.test.ts` | T4 | T13 (`sources.json` cases) | ☐ |
+| `data-validation.test.ts` | T4 | T14 (`sources.json` cases) | ☐ |
+| `auth-paths.test.ts` | T13 | | ☐ |
 
 ### Tickets that build no new file
 
 | Ticket | Why |
 | --- | --- |
 | T11 Polish | Changes existing components only (states, layout, focus) |
-| T15 Scenario control | Blocked until designed (§4.5) |
+| T15 Verify Data Map entries | Updates `sources.json` only |
+| T16 Scenario control | Blocked until designed (§4.5) |

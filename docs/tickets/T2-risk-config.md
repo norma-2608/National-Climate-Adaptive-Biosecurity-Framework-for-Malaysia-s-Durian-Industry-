@@ -14,7 +14,7 @@ The shared risk types and the single configuration file that holds every weight,
 
 | File | Note |
 | --- | --- |
-| `src/types/index.ts` | Risk types only. Dataset types come in T4, source types in T13 |
+| `src/types/index.ts` | Risk types only. Dataset types come in T4, source types in T14 |
 | `src/lib/risk-config.ts` | The only place weights, thresholds and actions are defined |
 | `tests/risk-config.test.ts` | Replaces `tests/setup.test.ts` |
 
