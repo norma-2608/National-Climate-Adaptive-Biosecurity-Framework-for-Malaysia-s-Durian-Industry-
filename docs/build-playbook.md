@@ -2,7 +2,7 @@
 
 **This playbook applies the practices in *Build With Me* (Eizaz Azhar, 2026) to `brief.md`.**
 
-`brief.md` is still the source of truth for scope and stack. `ARCHITECTURE.md` says how the parts fit together and, in §16, which ticket builds each file. This file covers only how we build and in what order. Where the book assumes things we don't have (a database, sign-in or payments), I've marked that part N/A rather than add it to the project.
+`brief.md` is still the source of truth for scope and stack. `ARCHITECTURE.md` says how the parts fit together and, in §16, which ticket builds each file. This file covers only how we build and in what order. Where the book assumes things we don't have (payments, or a database for our own data), I've marked that part N/A rather than add it to the project. Sign-in was added on 4 December 2026 (scope-change-002), so the book's Neon and sign-in practices now apply to T13.
 
 **Order of authority:** brief → ARCHITECTURE → this ticket table → individual ticket files. A lower document never overrides a higher one.
 
@@ -19,8 +19,8 @@
 | Boring, widely used stack | 2.3 | Keep the brief's stack (the book lists Next.js as "also fine") |
 | Git branch → PR → Vercel preview → merge | 2.6, 4.11 | Keep |
 | Pin the Vercel region close to users (sin1) | 2.7 | Keep (minor: the site is mostly static) |
-| Neon, Drizzle, migrations, transactions | Step 3 | **N/A**: brief says local JSON, no database |
-| Sign-in, roles, hashing | 3.6–3.7 | **N/A**: brief §15 puts authentication out of scope |
+| Neon, Drizzle, migrations, transactions | Step 3 | **Partly**: Neon is used for accounts only (T13, brief §19). No Drizzle or migrations of our own: dashboard data stays local JSON |
+| Sign-in, roles, hashing | 3.6–3.7 | **Sign-in: keep** (T13), using Neon's managed service, so we never handle password hashing ourselves. **Roles: N/A** (roadmap, brief §15) |
 | Payments, Stripe | 4.8 | **N/A** |
 | Blast radius; destructive steps rehearsed on a copy | 4.2 | Keep |
 | Definition of done | 4.3 | Keep — adapted in §6 |
@@ -46,10 +46,11 @@ These follow the book's brief template (1.1). They don't change the scope.
 - As a reviewer (MET Malaysia or a researcher), I can see each dataset's source and period and whether it is simulated, so that I don't mistake demonstration data for official records.
 - As any user, I see "Unassessed" when an input is missing, so that missing data is never presented as low risk.
 - As a grower, I can find which agency holds the information I need, so that I know where to ask (Data Map, brief §18).
+- As the project owner, I can make sure only invited people see the dashboard, so that the demonstration shows how a national system would control access (brief §19).
 
 **Reasons and revisit triggers for the Out list (brief §15):**
 - Live agency integration: no data-sharing agreement yet. Revisit after DOA/MET authorisation (1-year roadmap).
-- Authentication/roles: everyone sees the same demonstration data. Revisit when the app holds real, restricted records.
+- Roles, per-user data and audit logs: every signed-in user sees the same demonstration data. Revisit when the app holds real, restricted records. (Sign-in itself was brought into scope on 4 December 2026 to demonstrate access control; brief §19.)
 - Agentic AI/early warning: the risk model isn't validated yet. Revisit after expert review of the weights.
 - Validated prediction: we have no calibration data. Revisit when historical outbreak records are available.
 
@@ -75,11 +76,12 @@ Browser (DOA officer)
    ▼
 Vercel (Next.js, region sin1) ── static JSON in src/data (bundled at build)
    │
+   ├─ sign-in, sessions ─► Neon (Singapore): accounts only (from T13)
    └─ map tiles ─► OpenStreetMap tile server (attribution required, no key)
 GitHub ── push ──► Vercel (preview per PR, production on merge to main)
 ```
 
-There are three arrows, no database, no secrets and no server routes that accept user input. Per the book (2.1), every arrow we add is a new place to fail, so we add one only when we can say what it's for.
+There are four arrows. The only database holds accounts, the only secrets are the sign-in variables, and the only server route is the sign-in handler supplied by Neon. Per the book (2.1), every arrow we add is a new place to fail, so we add one only when we can say what it's for. The Neon arrow is for access control (brief §19).
 
 ## 5. Tickets (the app works after every one)
 
@@ -101,11 +103,12 @@ Each ticket file in `tickets/` has a **Builds** section copied from ARCHITECTURE
 | T10 | Recommendations + methodology panel | `recommendations.tsx`, `methodology-panel.tsx` | Action derived from the classification; weights read from `risk-config.ts`; sources, periods, simulated flags and limitations visible; **validation report displayed**; the "70.0 but Moderate" rounding note | Credibility |
 | T11 | Polish | No new files | Empty/error states, mobile layout, focus order, no console errors | Low |
 | T12 | Docs + release | `docs/methodology.md`; README completed | Methodology, setup, limitations and deploy documented; smoke test passed; UAT with one person. **The MVP is complete here.** | Low |
-| T13 | Data Map page | `data-map/page.tsx`, `data-map.tsx`, `sources.json` (entries "To verify"); Data Map tab in `site-header` | `/data-map` route; `sources.json` typed and validated at build; keyword search and **category filter only**; empty state; keyboard accessible | Low |
-| T14 | Verify directory entries | `sources.json` updated | Each contact and link checked against the agency's official website; `lastVerified` recorded; anything not verifiable stays "To verify". **Research may start any time** and is recorded in a project note; it goes into `sources.json` only after T13 | **Data honesty** |
-| T15 | *Optional* scenario control | Nothing until designed | **Blocked** until a design decision is recorded in ARCHITECTURE §4.5; only after T1–T14 pass; never overwrites baseline data | Scope creep |
+| T13 | Sign-in (Neon) | `middleware.ts`, `sign-in/page.tsx`, `api/auth/[...path]/route.ts`, `auth.ts`, `auth-paths.ts`, `user-menu.tsx`, `auth-paths.test.ts`, `.env.example`; user + Sign out in `site-header`; adds the Neon SDK | Signed-out visitors sent to sign-in on every page; invited test account signs in and out; no self-registration; no secret in the repo, client bundle or logs; previews use a separate Neon branch; privacy note | **Secrets, privacy** |
+| T14 | Data Map page | `data-map/page.tsx`, `data-map.tsx`, `sources.json` (entries "To verify"); Data Map tab in `site-header` | `/data-map` route; `sources.json` typed and validated at build; keyword search and **category filter only**; empty state; keyboard accessible | Low |
+| T15 | Verify directory entries | `sources.json` updated | Each contact and link checked against the agency's official website; `lastVerified` recorded; anything not verifiable stays "To verify". **Research may start any time** and is recorded in a project note; it goes into `sources.json` only after T14 | **Data honesty** |
+| T16 | *Optional* scenario control | Nothing until designed | **Blocked** until a design decision is recorded in ARCHITECTURE §4.5; only after T1–T15 pass; never overwrites baseline data | Scope creep |
 
-T1 deploys early on purpose: the book's "test where it will run" lesson (4.13). If time runs short, T13–T15 move to the roadmap without affecting the MVP's acceptance criteria.
+T1 deploys early on purpose: the book's "test where it will run" lesson (4.13). If time runs short, T14–T16 move to the roadmap without affecting the MVP's acceptance criteria. T13 (sign-in) is the first priority after T12.
 
 ## 6. Definition of done (per ticket)
 
@@ -120,20 +123,26 @@ T1 deploys early on purpose: the book's "test where it will run" lesson (4.13). 
 
 ## 7. Security checklist, trimmed to what applies here
 
-- [ ] No `.env` or secret in the repo; `.gitignore` is in place before the first commit.
+- [ ] No `.env` or secret in the repo; `.gitignore` is in place before the first commit. `.env.example` holds variable names only.
 - [ ] No grower names, farm addresses or exact farm coordinates. District reference points only.
 - [ ] Production browser source maps are off (Next.js default; confirm).
-- [ ] No API route accepts user input. If one is ever added, validate it on the server.
+- [ ] The only server route is the Neon SDK's sign-in handler. We add no route that accepts our own form data; if one is ever added, validate it on the server.
+- [ ] (T13) Sign-in secrets live only in Vercel and `.env.local`; nothing secret is prefixed `NEXT_PUBLIC_`; secrets never appear in logs or error screens.
+- [ ] (T13) Self-registration is off; the sign-in page has no sign-up link.
+- [ ] (T13) Previews use a separate Neon branch and test accounts, never production accounts.
+- [ ] (T13) Session cookies are the SDK's secure defaults (HTTP-only, secure); we don't weaken them.
+- [ ] (T13) Personal data is limited to invited users' email and name; a privacy note says so.
 - [ ] Error screens show no stack traces or file paths.
 - [ ] Map tiles come from a provider whose licence allows this use, with attribution.
 - [ ] Dependencies are stable versions with the lockfile committed; no packages installed from unknown sources.
 
 ## 8. Our gates (the book's "consequence vs scaffolding" test)
 
-The book's five gates are Money, Secrets, Production, Deletes and Review. For this project, Money is N/A and Secrets is almost empty. Our real consequences are **credibility** ones, so we add two gates that are specific to the project:
+The book's five gates are Money, Secrets, Production, Deletes and Review. For this project, Money is N/A. Secrets is empty until T13 and real from T13 onwards. Our real consequences are **credibility** ones, so we add two gates that are specific to the project:
 
 - **GATE · Data honesty**: simulated data is always labelled, and nothing is ever attributed to DOA or MET Malaysia without authorisation.
 - **GATE · Scientific claims**: the weights and thresholds are presented as demonstration assumptions, and the UI never calls the score a probability or forecast.
+- **GATE · Secrets** (from T13): no secret in the repo, the client bundle, logs or screenshots; previews never touch production accounts. A leaked secret is rotated in Neon and Vercel before anything else.
 - **GATE · Production**: merging to `main` is the deploy. Merge only after the preview smoke test and the review.
 - **GATE · Deletes**: before any delete, overwrite or bulk edit, say "Let's discuss approach" and name what changes, what could be lost and how to undo it.
 - **GATE · Review**: the builder never reviews itself. Give a fresh chat on a different model the raw diff and the ticket.
@@ -146,8 +155,9 @@ The book's five gates are Money, Secrets, Production, Deletes and Review. For th
 4. Methodology, sources, dates and units are visible.
 5. A made-up URL shows a friendly 404.
 6. The browser console shows no errors; the Vercel build log is clean.
+7. (From T13) A signed-out visit to `/` goes to sign-in; a test account signs in and out; there is no way to create an account.
 
-Steps 2–4 apply once the relevant tickets are merged; earlier previews check what exists.
+Steps 2–4 and 7 apply once the relevant tickets are merged; earlier previews check what exists.
 
 **UAT:** one person who fits the user (ideally a DOA officer or an agronomist), given the task "Decide which area to survey first and explain why." Watch where they hesitate.
 

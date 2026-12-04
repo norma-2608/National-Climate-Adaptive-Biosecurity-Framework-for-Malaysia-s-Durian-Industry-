@@ -4,7 +4,9 @@
 **Approved by:** Norma (project owner)
 **Affects:** `brief.md` (adds §18), `build-playbook.md` (§5 ticket list), `ARCHITECTURE.md` (§4.4, §5.1, AD-11, §15)
 
-> **Amendment, 3 December 2026 (alignment):** the Data Map filters by **category and keyword search only**. Filtering by agency and access type moved to the roadmap (ARCHITECTURE §14). `brief.md` §18 carries the final wording; the quoted text below is kept as originally approved. The shared header is built in T1 with one tab, and T13 adds the Data Map tab (ARCHITECTURE AD-12).
+> **Amendment, 3 December 2026 (alignment):** the Data Map filters by **category and keyword search only**. Filtering by agency and access type moved to the roadmap (ARCHITECTURE §14). `brief.md` §18 carries the final wording; the quoted text below is kept as originally approved. The shared header is built in T1 with one tab, and the Data Map tab is added later (ARCHITECTURE AD-12).
+>
+> **Renumbering, 4 December 2026:** scope-change-002 inserted sign-in as T13. The Data Map page is now **T14**, verifying its entries **T15**, and the optional scenario control **T16**. The table below keeps the numbers as originally approved.
 
 ## Summary
 

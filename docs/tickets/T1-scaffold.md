@@ -1,6 +1,6 @@
 # Ticket T1: Scaffold the project and deploy an empty shell
 
-**Status:** Draft v2 (aligned with ARCHITECTURE v0.4), awaiting review (playbook §10, step 1)
+**Status:** In progress. Step 1 (foundations) committed to `main` on 3 Dec 2026; steps 2–6 waiting for package installs. Aligned with ARCHITECTURE v0.5
 **Branch:** `t1-scaffold`
 **Estimated effort:** about 1 hour
 **Risk:** Low
@@ -23,7 +23,7 @@ T1 deploys early on purpose: we find hosting problems now, while the app is stil
 | `vercel.json` | `regions: ["sin1"]` |
 | `src/app/layout.tsx`, `src/app/page.tsx` (shell), `src/app/globals.css` | |
 | `src/app/not-found.tsx`, `src/app/error.tsx` | |
-| `src/components/site-header.tsx` | One tab (Risk Dashboard); T13 adds Data Map |
+| `src/components/site-header.tsx` | One tab (Risk Dashboard); T13 adds the signed-in user and Sign out; T14 adds Data Map |
 | `src/components/demo-data-banner.tsx` | |
 | `README.md` | T12 completes it |
 
@@ -60,7 +60,7 @@ Nothing outside this list.
 
 ### 5. Page shell
 - `layout.tsx`: `<html lang="en">`, page title "Durian Biosecurity Dashboard", short description, a readable system or Google font. The layout does **not** render the header; each page does (ARCHITECTURE §4.4, AD-12).
-- `site-header.tsx`: a **server component** with a prop `active: "dashboard" | "data-map"`. It renders a forest-green title band reading "DURIAN BIOSECURITY" and a tab list with one tab, **Risk Dashboard** (`/`), built with Next.js `<Link>`. The active tab has `aria-current="page"` and a visible active style. Write it so T13 can add the Data Map tab by adding one entry to a list.
+- `site-header.tsx`: a **server component** with a prop `active: "dashboard" | "data-map"`. It renders a forest-green title band reading "DURIAN BIOSECURITY" and a tab list with one tab, **Risk Dashboard** (`/`), built with Next.js `<Link>`. The active tab has `aria-current="page"` and a visible active style. Write it so T14 can add the Data Map tab by adding one entry to a list, and leave room on the right of the band for the user name and Sign out (T13).
 - `demo-data-banner.tsx`: a prominent notice reading **"Capstone MVP — Demonstration Data"**, followed by a line saying the data is simulated and is not official DOA or MET Malaysia information. In T1 it is always shown; T5 makes it depend on the `simulated` flags.
 - `page.tsx`, in this order (ARCHITECTURE §8):
   1. `<SiteHeader active="dashboard" />`

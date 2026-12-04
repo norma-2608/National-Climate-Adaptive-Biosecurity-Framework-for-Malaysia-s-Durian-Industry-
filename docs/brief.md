@@ -1,6 +1,6 @@
 # Durian Biosecurity Dashboard
 
-**Version:** 1.1 — Capstone MVP (adds §18 Data Map, 3 December 2026)  
+**Version:** 1.2 — Capstone MVP (adds §18 Data Map, 3 December 2026; §19 Sign-in, 4 December 2026)  
 **Capstone:** National Climate-Adaptive Biosecurity Framework for Malaysia’s Durian Industry  
 **Approach:** From Reactive Management to Proactive, Data-Driven Protection
 
@@ -30,7 +30,7 @@ The economic and yield-loss estimates in the original capstone materials require
 
 Primary users are DOA Malaysia and state DOA officers responsible for surveillance, planning and biosecurity decision-making. Secondary stakeholders include MET Malaysia, researchers and durian growers in pilot areas.
 
-All users access the same demonstration dashboard. Separate accounts, roles and submission portals are not required.
+All signed-in users access the same demonstration dashboard. Users sign in with invited accounts (§19); roles and submission portals are not required.
 
 ## 5. MVP Scope
 
@@ -128,6 +128,7 @@ Use a clean, professional, government-inspired interface with agricultural green
 | Testing | Vitest |
 | Version control | Git and GitHub |
 | Deployment | Vercel |
+| Sign-in (from T13) | Neon managed sign-in service (Managed Better Auth) and Neon Postgres for accounts only |
 
 Use a compatible set of stable package versions and commit the package lockfile. Load browser-dependent mapping components client-side to avoid server-rendering errors. Use an appropriately licensed map tile provider with required attribution.
 
@@ -217,13 +218,13 @@ npm run build
 
 Connect the GitHub repository to Vercel using the Next.js framework preset. Use the main branch for production deployment. Verify the production build and test the deployed dashboard, including the interactive map.
 
-No paid database, API key or dedicated backend is required for the initial demonstration.
+No paid database, API key or dedicated backend is required for the initial demonstration. From T13, the sign-in service (§19) needs a Neon project and environment variables stored in Vercel; the free tier is expected to be enough for a demonstration.
 
 ## 15. Out of Scope
 
 - Full nationwide operational coverage.
 - Live cross-agency data synchronisation and agency submission portals.
-- User authentication and role-based access.
+- Role-based access, per-user data and audit logs (sign-in itself is in scope, §19).
 - Farm-level case management and automated notifications.
 - Agentic AI and automated early-warning generation.
 - Scientifically validated predictive modelling and advanced GIS analysis.
@@ -244,7 +245,7 @@ The MVP demonstrates the short-term concept. The proposed one-year rollout may s
 - Use TypeScript throughout application logic and define explicit data types.
 - Keep risk logic separate from presentation components.
 - Do not invent official records, scientific thresholds or validated findings.
-- Do not introduce databases, authentication, AI services or live integrations without explicit approval.
+- Do not introduce databases, authentication, AI services or live integrations without explicit approval. The only approved ones are Neon's sign-in service and its account database (§19).
 - Document assumptions, limitations and changes to scope.
 - Run tests and production builds before declaring the MVP complete.
 
@@ -257,9 +258,27 @@ Add a second page, `/data-map`, listing official information sources for durian 
 - "Report a pest or disease" links to the official DOA channel. The application does not accept reports or submissions.
 - Agency names are used only to point to their public information. No agency logos or branding are used.
 - Both pages share one header with two tabs: Risk Dashboard and Data Map.
-- The Data Map is built after the core dashboard is complete (T1–T12). If time runs short, it moves to the roadmap without affecting the acceptance criteria in §13.
+- The Data Map is built after the core dashboard and sign-in are complete (T1–T13). If time runs short, it moves to the roadmap without affecting the acceptance criteria in §13.
 
 Additional acceptance criteria:
 
 - The Data Map loads, and search and the category filter return the expected entries, with a clear message when nothing matches.
 - Every displayed contact and link has a "last verified" date; none is shown unverified.
+
+## 19. Scope addition: Sign-in (approved 4 December 2026)
+
+Only signed-in users can view the application. Accounts are created by invitation by the project owner for examiners and test users; there is no public sign-up.
+
+- Sign-in uses Neon's managed sign-in service. Neon stores accounts and sessions only; all dashboard and Data Map data remain local JSON files.
+- Every page, including the Data Map, requires sign-in. The sign-in page and the friendly 404 are the only pages visible without signing in.
+- Users can sign out from the shared header, which shows who is signed in.
+- Only the minimum personal data is stored: email address and name. A privacy note on the sign-in page says what is stored and why.
+- Roles, per-user data and audit logs are not part of the MVP (see §15).
+- Secrets are kept only in Vercel environment variables, never in the repository. Preview deployments use a separate Neon branch, never production accounts.
+- Sign-in is built after the core dashboard is complete (T13).
+
+Additional acceptance criteria:
+- A signed-out visitor to any page is sent to the sign-in page.
+- An invited user can sign in, see the dashboard and sign out.
+- A visitor cannot create their own account.
+- No secret appears in the repository, the browser bundle or the build log.
